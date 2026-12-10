@@ -147,7 +147,7 @@ async function renderClock() {
     <button class="big ${isIn ? 'out' : ''}" id="punch">${isIn ? 'ตอกออกงาน' : 'ตอกเข้างาน'}</button>
     <div class="d" id="gps" style="margin-top:10px;font-size:14px">ระบบจะตรวจตำแหน่ง GPS ว่าอยู่ที่ร้าน</div></div>
     ${days.some(d => d.is_prep) ? `<div class="msg prep">วันนี้คุณ<b>เวรต้มมุก</b> เข้างาน ${esc(days.find(d => d.is_prep).shift_time.split('-')[0])} น.${days.find(d => d.is_prep).allowance ? ' · ค่าเวร +' + esc(days.find(d => d.is_prep).allowance) + ' บาท' : ''}</div>` : ''}<div class="card"><h2>กะของฉันวันนี้</h2>${days.length ? days.map(d => `<div class="row"><div>${esc(d.shift_name || d.shift)} · ${esc(d.shift_time || '')}<div class="sub">${d.in ? 'เข้า ' + esc(d.in) : ''}${d.out ? ' · ออก ' + esc(d.out) : ''}${d.late_min ? ' · สาย ' + esc(d.late_min) + ' น.' : ''}</div></div><span class="tag ${tagFor(d.status)}">${esc(d.status)}</span></div>`).join('') : '<div class="sub">วันนี้ไม่มีกะในตาราง (ตอกบัตรได้ แต่หัวหน้าต้องเพิ่มกะให้)</div>'}
-    <div class="sub" style="margin-top:8px">มาช้าไม่เกิน ${esc(ME.graceMin)} นาทีไม่นับสาย</div></div>
+    <div class="sub" style="margin-top:8px">${Number(ME.graceMin) > 0 ? 'มาช้าไม่เกิน ' + esc(ME.graceMin) + ' นาทีไม่นับสาย' : 'ตอกเข้าเลยเวลาเข้ากะ = สายทันที'}</div></div>
     ${ME.todayLogs?.length ? `<div class="card"><h2>บันทึกล่าสุด</h2>${ME.todayLogs.slice(-6).reverse().map(l => `<div class="row"><span>${l.type === 'IN' ? '🟢 เข้า' : '🔴 ออก'}</span><b>${esc(l.time)}</b></div>`).join('')}</div>` : ''}`;
   const upd = () => { const n = $('#now'); if (n) n.textContent = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
   upd(); tick = setInterval(upd, 1000);
