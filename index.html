@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ตอกบัตรเข้างาน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201b;--mute:#66736d;--line:#e2e7e4;--brand:#06c755;--brand-d:#05a647;--out:#e5484d;--warn:#f59f00;--chip:#eef2f0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--ink);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;display:flex;align-items:center;gap:12px}
+header img{width:40px;height:40px;border-radius:50%;background:#2c3a34}
+header b{display:block;font-size:17px}header small{color:#a9b8b1}
+main{padding:16px;max-width:560px;margin:0 auto}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+h2{font-size:18px;margin:0 0 10px}
+.clock{text-align:center;padding:22px 16px}
+.clock .t{font-size:56px;font-weight:700;letter-spacing:1px;line-height:1.05;font-variant-numeric:tabular-nums}
+.clock .d{color:var(--mute)}
+.big{display:block;width:100%;border:0;border-radius:999px;padding:18px;font:inherit;font-size:20px;font-weight:700;color:#fff;background:var(--brand);margin-top:16px;cursor:pointer}
+.big.out{background:var(--out)}.big:disabled{opacity:.55}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;font:inherit;min-height:44px;cursor:pointer}
+.btn.ok{background:var(--brand);color:#fff;border-color:var(--brand)}.btn.no{color:var(--out)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.row:last-child{border-bottom:0}.row .sub{color:var(--mute);font-size:14px}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:var(--chip);white-space:nowrap}
+.tag.g{background:#dcfce7;color:#166534}.tag.r{background:#fee2e2;color:#991b1b}.tag.y{background:#fef3c7;color:#92400e}.tag.b{background:#dbeafe;color:#1e40af}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--chip);border-radius:12px;padding:10px;text-align:center}.stat b{display:block;font-size:22px}.stat span{font-size:13px;color:var(--mute)}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;font:inherit;font-size:13px;padding:10px 2px;color:var(--mute);min-height:56px}
+nav button.on{color:var(--brand-d);font-weight:700}
+nav i{display:block;font-style:normal;font-size:20px}
+.msg{padding:12px 14px;border-radius:12px;margin-bottom:14px}.msg.ok{background:#dcfce7}.msg.err{background:#fee2e2}.msg.prep{background:#fff3d6;color:#6b3d00}
+.center{text-align:center;color:var(--mute);padding:40px 10px}
+.seg{display:flex;gap:6px;margin-bottom:10px}.seg .btn{flex:1}
+.seg .btn.on{background:var(--ink);color:#fff}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><img id="pic" alt=""><div><b id="hName">กำลังโหลด…</b><small id="hSub">ระบบตอกบัตร</small></div></header>
+<main id="app"><div class="center">กำลังเชื่อมต่อ LINE…</div></main>
+<nav id="nav" class="hide"></nav>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+{
+// ====== ตั้งค่า: แก้ 2 บรรทัดนี้ ======
+const CONFIG = {
+  LIFF_ID: '2013104753-036SHYKp',
+  API_URL: 'https://script.google.com/macros/s/AKfycbz7BMfzglq_zTbpPUzoxvKLwDoLU5jJEiIE3rmFqlvo6frOJ8Nxo67JJdkP_W9jc7frFA/exec'    // URL ของ Apps Script Web app
+};
+// =====================================
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ME = null, TAB = 'clock', FLASH = null;
+
+async function api(action, data = {}) {
+  const res = await fetch(CONFIG.API_URL, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, idToken: liff.getIDToken(), ...data })
+  });
+  const j = await res.json();
+  if (!j.ok) {
+    if (j.error === 'SESSION_EXPIRED') { liff.logout(); liff.login({ redirectUri: location.href }); throw new Error('กำลังเข้าสู่ระบบใหม่…'); }
+    throw new Error(j.error);
+  }
+  return j.data;
+}
+
+function flash() { const f = FLASH; FLASH = null; return f ? `<div class="msg ${f.ok ? 'ok' : 'err'}">${esc(f.text)}</div>` : ''; }
+function setFlash(ok, text) { FLASH = { ok, text }; }
+function loading(t = 'กำลังโหลด…') { app.innerHTML = `<div class="center">${esc(t)}</div>`; }
+function fail(e) { app.innerHTML = `<div class="msg err">${esc(e.message || e)}</div><button class="btn" onclick="location.reload()">ลองใหม่</button>`; }
+function hm(min) { min = Math.round(min || 0); return min >= 60 ? `${Math.floor(min / 60)} ชม. ${min % 60 ? (min % 60) + ' น.' : ''}` : `${min} น.`; }
+function tagFor(s) {
+  if (/ปกติ/.test(s) && !/ออกก่อน/.test(s)) return 'g';
+  if (/ขาด|สาย|ออกก่อน|ลืม/.test(s)) return /ขาด/.test(s) ? 'r' : 'y';
+  if (/ลา/.test(s)) return 'b';
+  return '';
+}
+const thDate = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }); };
+
+// ====== เริ่มต้น ======
+async function boot() {
+  if (!CONFIG.LIFF_ID || !CONFIG.API_URL) { app.innerHTML = '<div class="msg err">ยังไม่ได้ตั้งค่า LIFF_ID และ API_URL ในไฟล์ index.html</div>'; return; }
+  try {
+    await liff.init({ liffId: CONFIG.LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    await loadMe();
+  } catch (e) { fail(e); }
+}
+
+async function loadMe() {
+  ME = await api('me');
+  $('#hName').textContent = ME.employee?.name || ME.line.name || 'พนักงาน';
+  $('#hSub').textContent = ME.employee ? (ME.branches.find(b => b.branch_id === ME.employee.branch_id)?.name || '') + ' · ' + ME.employee.emp_id : 'ยังไม่ได้ลงทะเบียน';
+  if (ME.line.picture && /^https:\/\//.test(ME.line.picture)) $('#pic').src = ME.line.picture;
+  if (!ME.employee) return renderRegister();
+  if (ME.employee.status === 'pending') { app.innerHTML = '<div class="card center">⏳ ส่งคำขอลงทะเบียนแล้ว<br>รอหัวหน้าอนุมัติ</div><button class="btn" onclick="location.reload()">ตรวจสอบอีกครั้ง</button>'; return; }
+  if (ME.employee.status !== 'active') { app.innerHTML = '<div class="card center">บัญชีนี้ถูกปิดใช้งาน</div>'; return; }
+  renderNav(); go(TAB);
+}
+
+function renderNav() {
+  const tabs = [['clock', '⏱', 'ตอกบัตร'], ['history', '📊', 'ประวัติ'], ['plan', '🗓', 'กะ/ลา'], ['req', '📨', 'คำขอ']];
+  if (['manager', 'admin'].includes(ME.employee.role)) tabs.push(['mgr', '👔', 'หัวหน้า']);
+  const nav = $('#nav'); nav.classList.remove('hide');
+  nav.innerHTML = tabs.map(t => `<button data-t="${t[0]}" class="${t[0] === TAB ? 'on' : ''}"><i>${t[1]}</i>${t[2]}</button>`).join('');
+  nav.onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t); };
+}
+function go(t) {
+  TAB = t; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  ({ clock: renderClock, history: renderHistory, plan: renderPlan, req: renderReq, mgr: renderMgr })[t]();
+}
+
+// ====== ลงทะเบียน ======
+function renderRegister() {
+  app.innerHTML = `<div class="card"><h2>ลงทะเบียนพนักงาน</h2>
+    <form id="f"><label>ชื่อ-นามสกุล</label><input name="name" required value="${esc(ME.line.name)}">
+    <label>เบอร์โทร</label><input name="phone" inputmode="tel">
+    <label>สาขาที่ประจำ</label><select name="branch_id" required>${ME.branches.map(b => `<option value="${esc(b.branch_id)}">${esc(b.name)}</option>`).join('')}</select>
+    <button class="big">ส่งคำขอลงทะเบียน</button></form></div>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const fd = Object.fromEntries(new FormData(e.target));
+    try { loading('กำลังส่ง…'); await api('register', fd); await loadMe(); } catch (err) { fail(err); }
+  };
+}
+
+// ====== ตอกบัตร ======
+let tick = null;
+async function renderClock() {
+  clearInterval(tick);
+  const isIn = ME.lastLog?.type === 'IN';
+  const days = ME.days || [];
+  app.innerHTML = flash() + `<div class="card clock"><div class="t" id="now">--:--</div><div class="d">${esc(new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+    <button class="big ${isIn ? 'out' : ''}" id="punch">${isIn ? 'ตอกออกงาน' : 'ตอกเข้างาน'}</button>
+    <div class="d" id="gps" style="margin-top:10px;font-size:14px">ระบบจะตรวจตำแหน่ง GPS ว่าอยู่ที่ร้าน</div></div>
+    ${days.some(d => d.is_prep) ? `<div class="msg prep">วันนี้คุณ<b>เวรต้มมุก</b> เข้างาน ${esc(days.find(d => d.is_prep).shift_time.split('-')[0])} น.${days.find(d => d.is_prep).allowance ? ' · ค่าเวร +' + esc(days.find(d => d.is_prep).allowance) + ' บาท' : ''}</div>` : ''}<div class="card"><h2>กะของฉันวันนี้</h2>${days.length ? days.map(d => `<div class="row"><div>${esc(d.shift_name || d.shift)} · ${esc(d.shift_time || '')}<div class="sub">${d.in ? 'เข้า ' + esc(d.in) : ''}${d.out ? ' · ออก ' + esc(d.out) : ''}${d.late_min ? ' · สาย ' + esc(d.late_min) + ' น.' : ''}</div></div><span class="tag ${tagFor(d.status)}">${esc(d.status)}</span></div>`).join('') : '<div class="sub">วันนี้ไม่มีกะในตาราง (ตอกบัตรได้ แต่หัวหน้าต้องเพิ่มกะให้)</div>'}
+    <div class="sub" style="margin-top:8px">มาช้าไม่เกิน ${esc(ME.graceMin)} นาทีไม่นับสาย</div></div>
+    ${ME.todayLogs?.length ? `<div class="card"><h2>บันทึกล่าสุด</h2>${ME.todayLogs.slice(-6).reverse().map(l => `<div class="row"><span>${l.type === 'IN' ? '🟢 เข้า' : '🔴 ออก'}</span><b>${esc(l.time)}</b></div>`).join('')}</div>` : ''}`;
+  const upd = () => { const n = $('#now'); if (n) n.textContent = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+  upd(); tick = setInterval(upd, 1000);
+  $('#punch').onclick = () => punch(isIn ? 'OUT' : 'IN');
+}
+
+function punch(type) {
+  const btn = $('#punch'), g = $('#gps');
+  btn.disabled = true; g.textContent = '📍 กำลังหาตำแหน่ง…';
+  if (!navigator.geolocation) { btn.disabled = false; g.textContent = 'อุปกรณ์นี้ไม่รองรับ GPS'; return; }
+  navigator.geolocation.getCurrentPosition(async p => {
+    g.textContent = 'กำลังบันทึก…';
+    try {
+      const r = await api('clock', { type, lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy });
+      setFlash(true, `${r.type === 'IN' ? '✅ ตอกเข้างาน' : '✅ ตอกออกงาน'} ${r.time} น. · ${r.branch}`);
+      await loadMe();
+    } catch (e) { btn.disabled = false; g.textContent = '⚠️ ' + e.message; }
+  }, err => {
+    btn.disabled = false;
+    g.textContent = err.code === 1 ? '⚠️ กรุณาอนุญาตการเข้าถึงตำแหน่ง (Location) ให้ LINE แล้วลองใหม่' : '⚠️ หาตำแหน่งไม่สำเร็จ ลองใหม่อีกครั้ง';
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+
+// ====== ประวัติ ======
+async function renderHistory(month) {
+  clearInterval(tick); loading();
+  try {
+    const m = month || ME.today.slice(0, 7);
+    const h = await api('history', { month: m }), s = h.summary;
+    const prev = new Date(m + '-15'); prev.setMonth(prev.getMonth() - 1);
+    const next = new Date(m + '-15'); next.setMonth(next.getMonth() + 1);
+    const ym = d => d.toISOString().slice(0, 7);
+    app.innerHTML = `<div class="seg"><button class="btn" id="pv">‹ ก่อนหน้า</button><button class="btn on">${esc(new Date(m + '-15').toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }))}</button><button class="btn" id="nx" ${m >= ME.today.slice(0, 7) ? 'disabled' : ''}>ถัดไป ›</button></div>
+    <div class="card"><div class="grid">
+      <div class="stat"><b>${s.present}/${s.scheduled}</b><span>มาทำงาน</span></div>
+      <div class="stat"><b>${s.late_times}</b><span>สาย (${hm(s.late_min)})</span></div>
+      <div class="stat"><b>${s.absent}</b><span>ขาด</span></div>
+      <div class="stat"><b>${s.leave}</b><span>ลา</span></div>
+      <div class="stat"><b>${(s.ot_min / 60).toFixed(1)}</b><span>ชม. OT</span></div>
+      <div class="stat"><b>${(s.worked_min / 60).toFixed(0)}</b><span>ชม.ทำงาน</span></div></div></div>
+    <div class="card"><h2>รายวัน</h2>${h.days.length ? h.days.slice().reverse().map(d => `<div class="row"><div>${esc(thDate(d.date))} · ${esc(d.shift)}<div class="sub">${d.in ? 'เข้า ' + esc(d.in) : ''}${d.out ? ' · ออก ' + esc(d.out) : ''}${d.late_min ? ' · สาย ' + d.late_min + ' น.' : ''}${d.ot_min ? ' · OT ' + hm(d.ot_min) : ''}${d.flags ? ' · ' + esc(d.flags) : ''}</div></div><span class="tag ${tagFor(d.status + (d.flags || ''))}">${esc(d.status)}</span></div>`).join('') : '<div class="sub">ไม่มีกะในเดือนนี้</div>'}</div>`;
+    $('#pv').onclick = () => renderHistory(ym(prev));
+    $('#nx').onclick = () => renderHistory(ym(next));
+  } catch (e) { fail(e); }
+}
+
+// ====== กะ / ลา / สลับกะ ======
+async function renderPlan() {
+  clearInterval(tick); loading();
+  try {
+    const p = await api('schedule');
+    app.innerHTML = flash() + `<div class="card"><h2>ตารางกะ 3 สัปดาห์</h2>${p.mine.length ? p.mine.map(d => `<div class="row"><div>${esc(thDate(d.date))}<div class="sub">${d.is_prep ? '<span class="tag y">เวรต้มมุก</span>' : esc(d.name)}</div></div><b>${esc(d.time)}</b></div>`).join('') : '<div class="sub">ยังไม่มีกะในตาราง</div>'}</div>
+    <div class="card"><h2>ขอลางาน</h2><form id="lv">
+      <label>ประเภท</label><select name="leave_type">${p.leaveTypes.map(t => `<option>${esc(t)}</option>`).join('')}</select>
+      <div class="grid" style="grid-template-columns:1fr 1fr"><div><label>ตั้งแต่</label><input type="date" name="date_from" required value="${esc(ME.today)}"></div><div><label>ถึง</label><input type="date" name="date_to" required value="${esc(ME.today)}"></div></div>
+      <label>เหตุผล</label><textarea name="reason" rows="2"></textarea>
+      <button class="big">ส่งใบลา</button></form></div>
+    <div class="card"><h2>ขอสลับกะ</h2>${p.mine.length && p.coworkers.length ? `<form id="sw">
+      <label>วันที่ของกะฉัน</label><select name="date">${p.mine.map(d => `<option value="${esc(d.date)}">${esc(thDate(d.date))} · ${esc(d.time)}</option>`).join('')}</select>
+      <label>สลับกับ</label><select name="target_emp_id">${p.coworkers.map(c => `<option value="${esc(c.emp_id)}">${esc(c.name)}</option>`).join('')}</select>
+      <div class="sub" style="margin-top:6px">เพื่อนต้องกดตอบรับก่อน แล้วจึงส่งให้หัวหน้าอนุมัติ</div>
+      <button class="big">ส่งคำขอสลับกะ</button></form>` : '<div class="sub">ต้องมีกะในตารางและมีเพื่อนร่วมสาขา</div>'}</div>`;
+    $('#lv').onsubmit = async e => { e.preventDefault(); await submit('leaveRequest', e.target, '✅ ส่งใบลาแล้ว รอหัวหน้าอนุมัติ'); };
+    $('#sw') && ($('#sw').onsubmit = async e => { e.preventDefault(); await submit('swapRequest', e.target, '✅ ส่งคำขอสลับกะให้เพื่อนแล้ว'); });
+  } catch (e) { fail(e); }
+}
+async function submit(action, form, okText) {
+  const btn = form.querySelector('button'); btn.disabled = true;
+  try { await api(action, Object.fromEntries(new FormData(form))); setFlash(true, okText); }
+  catch (e) { setFlash(false, e.message); }
+  renderPlan();
+}
+
+// ====== คำขอของฉัน ======
+async function renderReq() {
+  clearInterval(tick); loading();
+  try {
+    const r = await api('myRequests');
+    const st = s => `<span class="tag ${/อนุมัติ$/.test(s) && !/ไม่|รอ/.test(s) ? 'g' : /ไม่|ปฏิเสธ/.test(s) ? 'r' : 'y'}">${esc(s)}</span>`;
+    app.innerHTML = flash() + `<div class="card"><h2>สลับกะ</h2>${r.swaps.length ? r.swaps.map(s => `<div class="row"><div>${esc(s.title)}<div class="sub">${esc(thDate(s.date))}</div>
+      ${s.canRespond ? `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn ok" data-id="${esc(s.req_id)}" data-a="1">รับ</button><button class="btn no" data-id="${esc(s.req_id)}" data-a="0">ปฏิเสธ</button></div>` : ''}</div>${st(s.status)}</div>`).join('') : '<div class="sub">ไม่มีรายการ</div>'}</div>
+      <div class="card"><h2>ใบลา</h2>${r.leaves.length ? r.leaves.map(l => `<div class="row"><div>${esc(l.title)}<div class="sub">${esc(l.date)}</div></div>${st(l.status)}</div>`).join('') : '<div class="sub">ไม่มีรายการ</div>'}</div>`;
+    app.onclick = async e => {
+      const b = e.target.closest('button[data-id]'); if (!b || TAB !== 'req') return;
+      b.disabled = true;
+      try { await api('swapRespond', { req_id: b.dataset.id, accept: b.dataset.a === '1' }); setFlash(true, 'บันทึกแล้ว'); } catch (err) { setFlash(false, err.message); }
+      renderReq();
+    };
+  } catch (e) { fail(e); }
+}
+
+// ====== หัวหน้า ======
+async function renderMgr() {
+  clearInterval(tick); loading();
+  try {
+    const d = await api('mgr_dashboard');
+    const cnt = k => d.board.filter(x => k(x.status)).length;
+    app.innerHTML = flash() + `<div class="card"><h2>วันนี้ (${esc(thDate(d.today))})</h2><div class="grid">
+      <div class="stat"><b>${cnt(s => /ปกติ|กำลังทำงาน/.test(s))}</b><span>ตรงเวลา/ทำงาน</span></div>
+      <div class="stat"><b>${cnt(s => /สาย/.test(s))}</b><span>สาย</span></div>
+      <div class="stat"><b>${cnt(s => /ยังไม่เข้า|ขาด/.test(s))}</b><span>ยังไม่มา/ขาด</span></div></div>
+      ${d.board.map(x => `<div class="row"><div>${esc(x.name)}<div class="sub">${esc(x.branch)} · ${esc(x.shift)}${x.in ? ' · เข้า ' + esc(x.in) : ''}${x.out ? ' · ออก ' + esc(x.out) : ''}</div></div><span class="tag ${tagFor(x.status)}">${esc(x.status)}${x.late_min ? ' ' + x.late_min + 'น.' : ''}</span></div>`).join('') || '<div class="sub">วันนี้ไม่มีใครมีกะ</div>'}</div>
+      <div class="card"><h2>รออนุมัติ (${d.pending.length})</h2>${d.pending.map(p => `<div class="row"><div>${esc(p.title)}<div class="sub">${esc(p.detail)}</div>
+        <div style="display:flex;gap:8px;margin-top:6px"><button class="btn ok" data-k="${esc(p.kind)}" data-id="${esc(p.id)}" data-a="1">อนุมัติ</button><button class="btn no" data-k="${esc(p.kind)}" data-id="${esc(p.id)}" data-a="0">ไม่อนุมัติ</button></div></div></div>`).join('') || '<div class="sub">ไม่มีรายการค้าง 🎉</div>'}</div>
+      <div class="sub" style="text-align:center">จัดตารางกะ / ค่าจ้าง / สรุปเงินเดือน ทำใน Google Sheet</div>`;
+    app.onclick = async e => {
+      const b = e.target.closest('button[data-k]'); if (!b || TAB !== 'mgr') return;
+      b.disabled = true;
+      try { await api('mgr_decide', { kind: b.dataset.k, id: b.dataset.id, approve: b.dataset.a === '1' }); setFlash(true, 'บันทึกแล้ว'); } catch (err) { setFlash(false, err.message); }
+      renderMgr();
+    };
+  } catch (e) { fail(e); }
+}
+
+boot();
+}
+</script>
+</body>
+</html>
