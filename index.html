@@ -43,6 +43,10 @@ nav i{display:block;font-style:normal;font-size:20px}
 .seg{display:flex;gap:6px;margin-bottom:10px}.seg .btn{flex:1}
 .seg .btn.on{background:var(--ink);color:#fff}
 .hide{display:none}
+.money{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:8px;align-items:center;margin:6px 0}.money label{margin:0;color:var(--ink);font-size:15px}.money input{text-align:right}
+.sum{display:flex;justify-content:space-between;font-weight:700;font-size:18px;padding-top:10px;border-top:1px dashed var(--line);margin-top:8px}
+.exp{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:6px;margin:6px 0}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -113,7 +117,7 @@ async function loadMe() {
 }
 
 function renderNav() {
-  const tabs = [['clock', '⏱', 'ตอกบัตร'], ['history', '📊', 'ประวัติ'], ['plan', '🗓', 'กะ/ลา'], ['req', '📨', 'คำขอ']];
+  const tabs = [['clock', '⏱', 'ตอกบัตร'], ['sales', '💰', 'ยอดขาย'], ['history', '📊', 'ประวัติ'], ['plan', '🗓', 'กะ/ลา'], ['req', '📨', 'คำขอ']];
   if (['manager', 'admin'].includes(ME.employee.role)) tabs.push(['mgr', '👔', 'หัวหน้า']);
   const nav = $('#nav'); nav.classList.remove('hide');
   nav.innerHTML = tabs.map(t => `<button data-t="${t[0]}" class="${t[0] === TAB ? 'on' : ''}"><i>${t[1]}</i>${t[2]}</button>`).join('');
@@ -121,7 +125,7 @@ function renderNav() {
 }
 function go(t) {
   TAB = t; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ({ clock: renderClock, history: renderHistory, plan: renderPlan, req: renderReq, mgr: renderMgr })[t]();
+  ({ clock: renderClock, sales: renderSales, history: renderHistory, plan: renderPlan, req: renderReq, mgr: renderMgr })[t]();
 }
 
 // ====== ลงทะเบียน ======
@@ -237,6 +241,126 @@ async function renderReq() {
       renderReq();
     };
   } catch (e) { fail(e); }
+}
+
+// ====== ยอดขายรายวัน ======
+const SALES = { photos: [], exp: [{ item: '', amount: '' }] };
+const num = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isFinite(n) && n > 0 ? n : 0; };
+const baht = n => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+async function renderSales() {
+  clearInterval(tick); loading();
+  try {
+    const f = await api('salesForm');
+    SALES.form = f; SALES.photos = []; SALES.exp = [{ item: '', amount: '' }];
+    const done = id => f.submittedToday.find(x => x.branch_id === id);
+    app.innerHTML = flash() + `<form id="sf" class="card"><h2>ส่งยอดขายประจำวัน</h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr"><div><label for="sd">วันที่</label><input id="sd" name="date" type="date" value="${esc(f.today)}" max="${esc(f.today)}"></div>
+      <div><label for="sb">สาขา</label><select id="sb" name="branch_id">${f.branches.map(b => `<option value="${esc(b.branch_id)}" ${b.branch_id === f.myBranch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div></div>
+      <div id="sDone" class="sub" style="margin-top:6px"></div>
+      <h2 style="margin-top:16px">ยอดขายแยกตามช่องทาง</h2>
+      ${f.channels.map(c => `<div class="money"><label for="c_${esc(c[0])}">${esc(c[1])}</label><input id="c_${esc(c[0])}" name="${esc(c[0])}" inputmode="decimal" placeholder="0"></div>`).join('')}
+      <div class="sum"><span>รวมยอดขาย</span><span id="sTotal">0</span></div>
+      <h2 style="margin-top:18px">เงินสดในลิ้นชัก</h2>
+      <div class="money"><label for="cf">เงินทอนตั้งต้น</label><input id="cf" name="cash_float" inputmode="decimal" placeholder="0"></div>
+      <div class="sub" style="margin-top:8px">ค่าใช้จ่ายหน้าร้าน (จ่ายจากลิ้นชัก)</div>
+      <div id="expList"></div>
+      <button type="button" class="btn" id="addExp" style="margin-top:4px">+ เพิ่มรายการ</button>
+      <div class="money" style="margin-top:10px"><label for="cc">เงินสดที่นับได้ตอนปิดร้าน</label><input id="cc" name="cash_counted" inputmode="decimal" placeholder="0"></div>
+      <div class="row"><span class="sub">ควรมีเงินสด (ตั้งต้น + ขายเงินสด − ค่าใช้จ่าย)</span><b id="sExp">0</b></div>
+      <div class="row"><span class="sub">ผลต่าง</span><span id="sDiff" class="tag">–</span></div>
+      <h2 style="margin-top:18px">แนบรูป (สูงสุด 3 รูป)</h2>
+      <div class="sub">สลิปปิดยอด / หน้าจอ POS / ใบเสร็จค่าใช้จ่าย</div>
+      <input id="sp" type="file" accept="image/*" multiple style="margin-top:8px">
+      <div class="thumbs" id="thumbs"></div>
+      <label for="sn">หมายเหตุ</label><textarea id="sn" name="note" rows="2"></textarea>
+      <button class="big" id="sBtn">ส่งยอดขาย</button></form>
+      ${f.isAdmin ? '<div id="sHist"><div class="center">กำลังโหลดยอดย้อนหลัง…</div></div>' : ''}`;
+    const form = $('#sf');
+    const setFloat = () => { const b = f.branches.find(x => x.branch_id === form.branch_id.value); if (!$('#cf').dataset.touched) $('#cf').value = b && b.cash_float ? b.cash_float : ''; };
+    const showDone = () => { const d = form.date.value === f.today && done(form.branch_id.value); $('#sDone').textContent = d ? `✅ สาขานี้ส่งยอดวันนี้แล้วเมื่อ ${d.time} น. · ส่งอีกครั้ง = แก้ไขยอดเดิม` : ''; };
+    const drawExp = () => {
+      $('#expList').innerHTML = SALES.exp.map((e, i) => `<div class="exp"><input aria-label="รายการ" data-i="${i}" data-k="item" placeholder="เช่น น้ำแข็ง" value="${esc(e.item)}"><input aria-label="จำนวนเงิน" data-i="${i}" data-k="amount" inputmode="decimal" placeholder="0" value="${esc(e.amount)}" style="text-align:right"><button type="button" class="btn no" data-del="${i}" aria-label="ลบรายการ">✕</button></div>`).join('');
+    };
+    const calc = () => {
+      const total = f.channels.reduce((s, c) => s + num(form[c[0]].value), 0);
+      const expTotal = SALES.exp.reduce((s, e) => s + num(e.amount), 0);
+      const expected = num(form.cash_float.value) + num(form.cash.value) - expTotal;
+      $('#sTotal').textContent = baht(total) + ' บาท';
+      $('#sExp').textContent = baht(expected) + ' บาท';
+      const d = $('#sDiff');
+      if (!form.cash_counted.value) { d.textContent = 'ยังไม่ได้กรอกเงินที่นับได้'; d.className = 'tag'; return; }
+      const diff = Math.round((num(form.cash_counted.value) - expected) * 100) / 100;
+      d.textContent = diff === 0 ? 'ตรง ✓' : diff > 0 ? `เกิน ${baht(diff)} บาท` : `ขาด ${baht(-diff)} บาท`;
+      d.className = 'tag ' + (diff === 0 ? 'g' : diff > 0 ? 'y' : 'r');
+    };
+    drawExp(); setFloat(); showDone(); calc();
+    form.addEventListener('input', e => {
+      if (e.target.dataset.i !== undefined) SALES.exp[+e.target.dataset.i][e.target.dataset.k] = e.target.value;
+      if (e.target.id === 'cf') e.target.dataset.touched = '1';
+      calc();
+    });
+    form.branch_id.onchange = () => { setFloat(); showDone(); calc(); };
+    form.date.onchange = showDone;
+    $('#addExp').onclick = () => { SALES.exp.push({ item: '', amount: '' }); drawExp(); };
+    $('#expList').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; SALES.exp.splice(+b.dataset.del, 1); if (!SALES.exp.length) SALES.exp.push({ item: '', amount: '' }); drawExp(); calc(); };
+    $('#sp').onchange = async e => {
+      const files = [...e.target.files].slice(0, 3 - SALES.photos.length);
+      for (const file of files) SALES.photos.push(await shrink(file));
+      $('#thumbs').innerHTML = SALES.photos.map((p, i) => `<img src="${p}" alt="รูปที่ ${i + 1}">`).join('');
+      e.target.value = '';
+      if (SALES.photos.length >= 3) e.target.disabled = true;
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const btn = $('#sBtn'); btn.disabled = true; btn.textContent = 'กำลังส่ง…';
+      const data = Object.fromEntries(new FormData(form));
+      data.expenses = SALES.exp.filter(x => num(x.amount) > 0);
+      data.photos = SALES.photos;
+      try {
+        const r = await api('salesSubmit', data);
+        setFlash(true, `✅ ${r.edited ? 'แก้ไข' : 'ส่ง'}ยอดขายแล้ว รวม ${baht(r.total)} บาท · ${r.cash_diff === 0 ? 'เงินสดตรง' : r.cash_diff > 0 ? 'เงินสดเกิน ' + baht(r.cash_diff) : 'เงินสดขาด ' + baht(-r.cash_diff)}`);
+        renderSales();
+      } catch (err) { btn.disabled = false; btn.textContent = 'ส่งยอดขาย'; setFlash(false, err.message); app.insertAdjacentHTML('afterbegin', flash()); window.scrollTo(0, 0); }
+    };
+    if (f.isAdmin) renderSalesHistory();
+  } catch (e) { fail(e); }
+}
+
+function shrink(file) {
+  return new Promise((ok, no) => {
+    const fr = new FileReader();
+    fr.onerror = () => no(new Error('อ่านรูปไม่ได้'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => no(new Error('อ่านรูปไม่ได้'));
+      img.onload = () => {
+        const max = 1280, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', 0.72));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+async function renderSalesHistory() {
+  const box = $('#sHist'); if (!box) return;
+  try {
+    const h = await api('salesList');
+    if (!$('#sHist')) return;
+    const sum = h.rows.reduce((s, r) => s + r.total, 0);
+    box.innerHTML = `<div class="card"><h2>ยอดขาย 30 วันล่าสุด (เห็นเฉพาะเจ้าของร้าน)</h2>
+      <div class="sub">รวม ${baht(sum)} บาท · ${h.rows.length} รายงาน</div>
+      ${h.rows.map(r => `<details class="row" style="display:block"><summary style="display:flex;justify-content:space-between;gap:8px;cursor:pointer;list-style:none">
+        <span>${esc(thDate(r.date))} · ${esc(r.branch)}${r.edits ? ' <span class="tag">แก้ไข ' + esc(r.edits) + '</span>' : ''}</span>
+        <span><b>${esc(baht(r.total))}</b> <span class="tag ${r.cash_diff === 0 ? 'g' : r.cash_diff > 0 ? 'y' : 'r'}">${r.cash_diff === 0 ? 'ตรง' : r.cash_diff > 0 ? '+' + esc(baht(r.cash_diff)) : '−' + esc(baht(-r.cash_diff))}</span></span></summary>
+        <div class="sub" style="padding:6px 0">เงินสด ${esc(baht(r.cash))} · โอน ${esc(baht(r.transfer))} · Grab ${esc(baht(r.grab))} · LINE MAN ${esc(baht(r.lineman))} · อื่น ๆ ${esc(baht(r.other))}<br>
+        ค่าใช้จ่าย ${esc(baht(r.expenses))} · ส่งโดย ${esc(r.by)}${r.note ? '<br>หมายเหตุ: ' + esc(r.note) : ''}
+        ${r.photos.length ? '<br>' + r.photos.map((p, i) => `<a href="${esc(p)}" target="_blank" rel="noopener">รูป ${i + 1}</a>`).join(' · ') : ''}</div></details>`).join('') || '<div class="sub">ยังไม่มีรายงาน</div>'}</div>`;
+  } catch (e) { box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 }
 
 // ====== หัวหน้า ======
